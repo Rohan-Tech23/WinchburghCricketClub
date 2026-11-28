@@ -40,38 +40,50 @@ const PLAYHQ_HEADERS: Record<string, string> = {
   tenant: process.env.PLAYHQ_TENANT || "cricket-scotland",
 };
 
-/* ③ Query — paste the updated `gameViewSpectator` query here ----------------- */
+/* ③ Query — rebuilt from real PlayHQ responses (Nov 2026) -------------------
+ * The field selection matches PlayHQ's live game-centre data exactly. The ROOT
+ * ARGUMENT NAMES (`gameID`) are a best guess: if PlayHQ answers with
+ * "Unknown argument", copy the real query from DevTools → Payload tab and fix
+ * the two `(gameID: $gameID)` lines and buildVariables() below.
+ */
+const PERIOD_STATS = /* GraphQL */ `
+  fragment WccPlayer on PlayerStatistics {
+    id
+    name
+    periodStatistics { period { value } side type status displayOrder statistics { type { value } count } }
+  }
+  fragment WccTeamResult on GameTeamResult {
+    periods { period { value } role closureStatus statistics { type { value } count } }
+  }
+`;
 const GAME_VIEW_SPECTATOR_QUERY = /* GraphQL */ `
-  query gameViewSpectator($gameId: ID!) {
-    gameViewSpectator(gameId: $gameId) {
+  query gameViewSpectator($gameID: ID!) {
+    discoverGame(gameID: $gameID) {
       id
-      status
-      statusText
-      result
-      teams { id name }
       home { id name }
       away { id name }
-      innings {
-        number
-        isCurrent
-        battingTeam { id name }
-        bowlingTeam { id name }
-        runs
-        wickets
-        overs
-        balls
-        target
-        batters { name runs balls onStrike isOut }
-        bowlers { name overs runs wickets isCurrent }
-        recentBalls { label runs isWicket extrasType }
+      status { value }
+    }
+    game(gameID: $gameID) {
+      id
+      status
+      statistics {
+        home { coinTossWinningResult { preference } players { ...WccPlayer } }
+        away { coinTossWinningResult { preference } players { ...WccPlayer } }
+      }
+      result {
+        home { ...WccTeamResult }
+        away { ...WccTeamResult }
+        currentPeriod { value primarySide }
       }
     }
   }
+  ${PERIOD_STATS}
 `;
 
-/* ④ Variables — rename the key if PlayHQ's query uses e.g. `gameID` ---------- */
+/* ④ Variables — must match the $variable name in the query above ------------- */
 function buildVariables(matchId: string) {
-  return { gameId: matchId };
+  return { gameID: matchId };
 }
 
 /* ⑤ Response parsing -------------------------------------------------------- */
@@ -122,8 +134,128 @@ function ballLabel(b: Json | string): string {
   return String(runs);
 }
 
-function parseGame(data: unknown, matchId: string): ScoreState | null {
-  // The game object: data.gameViewSpectator, or whatever the first root field is.
+/* ---- PlayHQ "game" shape (live game centre) ---- */
+type Stat = { type?: { value?: string }; count?: number };
+type PeriodStat = { period?: { value?: string }; side?: string; status?: string; displayOrder?: number | null; statistics?: Stat[] };
+type Player = { id?: string; name?: string; periodStatistics?: PeriodStat[] };
+type TeamPeriod = { period?: { value?: string }; role?: string; statistics?: Stat[] };
+
+const statOf = (list: Stat[] | undefined, key: string): number | undefined => {
+  const hit = (list ?? []).find((x) => x?.type?.value === key);
+  return typeof hit?.count === "number" ? hit.count : undefined;
+};
+/** PlayHQ sends overs as a decimal number (39.1) — normalise to "39.1". */
+const fmtOvers = (n: number | undefined) => {
+  if (n === undefined) return "0.0";
+  const whole = Math.floor(n + 1e-9);
+  return `${whole}.${Math.round((n - whole) * 10)}`;
+};
+
+function parsePlayHQGame(data: Json, matchId: string): ScoreState | null {
+  const g = data.game as Json | undefined;
+  if (!isObj(g)) return null;
+  const dg = isObj(data.discoverGame) ? data.discoverGame : {};
+  const names = { HOME: nameOf(pick(dg, "home")) || "Home", AWAY: nameOf(pick(dg, "away")) || "Away" };
+  const result = isObj(g.result) ? g.result : {};
+  const stats = isObj(g.statistics) ? g.statistics : {};
+
+  // Which side is batting, and in which period (FIRST_INNINGS / SECOND_INNINGS)?
+  const cp = isObj(result.currentPeriod) ? result.currentPeriod : {};
+  let side = str(cp.primarySide).toUpperCase() as "HOME" | "AWAY" | "";
+  let periodValue = str(cp.value);
+  const battingPeriod = (s: "HOME" | "AWAY") =>
+    arr(pick(result, `${s.toLowerCase()}.periods`)).find(
+      (p) => (p as TeamPeriod).role === "BATTING" && (!periodValue || (p as TeamPeriod).period?.value === periodValue),
+    ) as TeamPeriod | undefined;
+  if (side !== "HOME" && side !== "AWAY") {
+    side = battingPeriod("AWAY")?.statistics?.length ? "AWAY" : "HOME";
+  }
+  const bp = battingPeriod(side);
+  if (!bp) return null;
+  if (!periodValue) periodValue = bp.period?.value ?? "";
+  const otherSide = side === "HOME" ? "AWAY" : "HOME";
+
+  const runs = statOf(bp.statistics, "TOTAL_SCORE");
+  if (runs === undefined) return null;
+  const wickets = statOf(bp.statistics, "TOTAL_OUTS") ?? 0;
+  const oversNum = statOf(bp.statistics, "TOTAL_OVERS");
+  const overs = fmtOvers(oversNum);
+  const legal = ballsFromOvers(overs);
+  const overLimit = statOf(bp.statistics, "OVER_LIMIT") ?? 0;
+  const target = statOf(bp.statistics, "TARGET_SCORE") || null;
+
+  // Per-player stats for this innings are tagged with the BATTING side.
+  const inningsStats = (p: Player) =>
+    (p.periodStatistics ?? []).find((ps) => ps.period?.value === periodValue && ps.side === side);
+  const players = (s: "HOME" | "AWAY") => arr(pick(stats, `${s.toLowerCase()}.players`)) as Player[];
+
+  const batters: BatterState[] = players(side)
+    .map((p) => ({ p, ps: inningsStats(p) }))
+    .filter(({ ps }) => ps?.status === "NOT_OUT")
+    .sort((a, b) => (a.ps?.displayOrder ?? 99) - (b.ps?.displayOrder ?? 99))
+    .slice(0, 2)
+    .map(({ p, ps }) => ({
+      name: str(p.name),
+      runs: statOf(ps?.statistics, "CURRENT_RUNS") ?? statOf(ps?.statistics, "TOTAL_RUNS") ?? 0,
+      balls: statOf(ps?.statistics, "CURRENT_BALLS_FACED") ?? statOf(ps?.statistics, "BALLS_FACED") ?? 0,
+      onStrike: false, // PlayHQ doesn't expose the striker in this data
+    }));
+
+  // Current bowler = the fielding player with balls bowled in the current over.
+  const bowling = players(otherSide)
+    .map((p) => ({ p, ps: inningsStats(p) }))
+    .filter(({ ps }) => statOf(ps?.statistics, "OVERS") !== undefined);
+  const cur = bowling.find(({ ps }) => (statOf(ps?.statistics, "CURRENT_BALLS") ?? 0) > 0);
+  const bowler: BowlerState = cur
+    ? {
+        name: str(cur.p.name),
+        overs: fmtOvers(statOf(cur.ps?.statistics, "OVERS")),
+        runs: statOf(cur.ps?.statistics, "RUNS") ?? 0,
+        wickets: statOf(cur.ps?.statistics, "WICKETS") ?? 0,
+      }
+    : { name: "", overs: "0.0", runs: 0, wickets: 0 };
+
+  const battingTeam = names[side];
+  const bowlingTeam = names[otherSide];
+  let statusText = "";
+  const gameStatus = str(g.status).toUpperCase();
+  if (target) {
+    const need = target - runs;
+    const ballsLeft = overLimit ? Math.max(0, overLimit * 6 - legal) : 0;
+    if (need <= 0) statusText = `${battingTeam} won`;
+    else if (gameStatus === "FINAL" || gameStatus === "COMPLETED") statusText = `${bowlingTeam} won by ${need - 1} runs`;
+    else statusText = ballsLeft ? `Need ${need} off ${ballsLeft} balls` : `Need ${need} to win`;
+  } else {
+    for (const s of ["HOME", "AWAY"] as const) {
+      const pref = str(pick(stats, `${s.toLowerCase()}.coinTossWinningResult.preference`)).toLowerCase();
+      if (pref) statusText = `${names[s]} won the toss and elected to ${pref}`;
+    }
+  }
+
+  const ballsLeft = overLimit ? overLimit * 6 - legal : 0;
+  return {
+    mode: "playhq",
+    matchId,
+    battingTeam,
+    bowlingTeam,
+    runs,
+    wickets,
+    overs,
+    target,
+    runRate: legal ? ((runs * 6) / legal).toFixed(2) : "0.00",
+    requiredRate: target && target > runs && ballsLeft > 0 ? (((target - runs) * 6) / ballsLeft).toFixed(2) : null,
+    innings: target ? 2 : 1,
+    batters,
+    bowler,
+    recentBalls: [], // not in PlayHQ's game data
+    statusText,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function parseGame(data: unknown, matchId: string): ScoreState | null {
+  if (isObj(data) && isObj(data.game)) return parsePlayHQGame(data, matchId);
+  // Fallback: generic shapes. The game object: data.gameViewSpectator, or whatever the first root field is.
   const root = isObj(data) ? data : {};
   const game = pick(root, "gameViewSpectator", "discoverGame", "game") ?? Object.values(root).find(isObj);
   if (!isObj(game)) return null;

@@ -113,7 +113,7 @@ export default function Scoreboard({ score }: { score: ScoreState | null }) {
                 {s ? `${s.bowler.overs}-${s.bowler.runs}-${s.bowler.wickets}` : ""}
               </span>
             </div>
-            <div className="sb-balls">
+            <div className="sb-balls" style={s?.mode === "playhq" && !s.recentBalls.length ? { visibility: "hidden" } : undefined}>
               {balls.map((b, i) => (
                 <span key={i} className={`sb-ball ${ballKind(b)}`}>
                   {ballText(b)}

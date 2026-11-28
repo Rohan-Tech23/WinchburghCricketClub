@@ -115,7 +115,9 @@ function Login({ onSuccess }: { onSuccess: (pin: string) => void }) {
 
   return (
     <Shell>
-      <form onSubmit={submit} className="mt-24 space-y-5 text-center">
+      <form onSubmit={submit} className="mt-16 space-y-5 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/wcc-logo.webp" alt="Winchburgh Cricket Club" className="mx-auto h-32 w-32 rounded-full bg-white" />
         <h1 className="text-2xl font-black">
           <span className="text-amber-400">WINCHBURGH CC</span>
           <br />
@@ -201,8 +203,10 @@ function Dashboard({ pin, onLogout }: { pin: string; onLogout: () => void }) {
   return (
     <Shell>
       <header className="flex items-center justify-between gap-3 py-2">
-        <h1 className="text-lg font-black leading-tight">
-          <span className="text-amber-400">WCC</span> Scoreboard
+        <h1 className="flex items-center gap-2 text-lg font-black leading-tight">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/wcc-logo.webp" alt="" className="h-10 w-10 rounded-full bg-white" />
+          Scoreboard
         </h1>
         <div className="flex gap-2">
           <CopyOverlayButton onCopied={() => flash("Overlay URL copied")} />

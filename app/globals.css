@@ -3,7 +3,8 @@
 :root {
   --wcc-navy: #0a1430;
   --wcc-navy-2: #13224d;
-  --wcc-gold: #f5c242;
+  --wcc-gold: #f3c94a;
+  --wcc-sky: #b9d1e8;
   --wcc-ink: #ffffff;
   --wcc-muted: #a9b4d0;
 }
@@ -107,24 +108,19 @@ body {
 .sb-badge {
   flex: 0 0 10cqw;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2cqw;
-  background: linear-gradient(160deg, #f8d264, #d99a12);
-  color: var(--wcc-navy);
+  background: linear-gradient(160deg, #d3e4f3, var(--wcc-sky) 55%, #93b4d4);
+  border-right: 0.3cqw solid var(--wcc-gold);
   position: relative;
 }
-.sb-badge-top {
-  font-size: 0.95cqw;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-}
-.sb-badge-cc {
-  font-size: 2.3cqw;
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: 0.04em;
+.sb-logo {
+  width: 6.6cqw;
+  height: 6.6cqw;
+  border-radius: 50%;
+  display: block;
+  background: #fff;
+  box-shadow: 0 0 0 0.18cqw var(--wcc-gold), 0 0.3cqw 0.8cqw rgba(10, 20, 48, 0.35);
 }
 .sb-live {
   position: absolute;

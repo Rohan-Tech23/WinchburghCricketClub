@@ -4,6 +4,8 @@ export default function Home() {
   return (
     <main className="min-h-dvh bg-slate-950 text-white flex items-center justify-center p-6">
       <div className="max-w-sm w-full space-y-4 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/wcc-logo.webp" alt="Winchburgh Cricket Club" className="mx-auto h-40 w-40 rounded-full bg-white" />
         <h1 className="text-2xl font-black tracking-tight">
           <span className="text-amber-400">WINCHBURGH CC</span> Scoreboard
         </h1>

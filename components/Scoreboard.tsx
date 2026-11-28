@@ -59,8 +59,8 @@ export default function Scoreboard({ score }: { score: ScoreState | null }) {
 
         <div className="sb-bar">
           <div className="sb-badge">
-            <span className="sb-badge-top">WINCHBURGH</span>
-            <span className="sb-badge-cc">CC</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="sb-logo" src="/wcc-logo.webp" alt="Winchburgh Cricket Club" />
             <span className={`sb-live ${s?.stale ? "is-stale" : ""}`} />
           </div>
 

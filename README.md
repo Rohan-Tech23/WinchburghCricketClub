@@ -53,7 +53,11 @@ Match links look like
 `https://www.playhq.com/uk/cricket-scotland/org/east-of-scotland-cricket-association/.../game-centre/a7a15c0c`.
 Paste the whole link into the admin panel; the ID (`a7a15c0c`) is extracted automatically.
 
-What's known (Nov 2026): `https://api.playhq.com/graphql` answers requests from cloud servers such as Vercel, and is the default endpoint. `www.playhq.com` blocks data-centre IPs, and `spectator.playhq.com` doesn't exist. The query and field names are still a best guess, so do the steps below once during a live match. Afterwards, **Admin → PlayHQ Auto → Test PlayHQ connection** shows whether the deployed app gets a score, and the raw response if not.
+**Verified working (Nov 2026)** from a cloud server, using two PlayHQ sources fetched in parallel:
+- **Live view:** `https://spectator.euprod.playhq.com/graphql` (header `x-phq-tenant: csc`, query `game(id:)`). Gives the score, the batters at the crease and the current bowler.
+- **Scorecard:** `https://api.euprod.playhq.com/graphql` (header `tenant: cricket-scotland`, query `discoverGame(gameID:)`). Gives team names, the result once finished, and is the fallback if the live view fails.
+
+`www.playhq.com` blocks data-centre IPs, but these two API hosts don't. PlayHQ doesn't publish ball-by-ball or striker data, so the ball pills and the `*` only appear in Manual and Demo modes. If it stops working, **Admin → PlayHQ Auto → Test PlayHQ connection** shows which source failed and why.
 
 1. During a live match, open the game centre page on playhq.com in **Chrome**.
 2. Open **DevTools** (⌥⌘I / F12) → **Network** tab → type `graphql` in the filter box. Reload if nothing shows.

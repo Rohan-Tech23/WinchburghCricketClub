@@ -25,9 +25,12 @@
 import type { BatterState, BowlerState, ScoreState } from "./types";
 
 /* ① Endpoint ---------------------------------------------------------------- */
-// api.playhq.com/graphql is reachable from cloud servers (verified Nov 2026).
-// spectator.playhq.com returns 404, and www.playhq.com blocks data-centre IPs.
-export const PLAYHQ_GRAPHQL_URL = process.env.PLAYHQ_GRAPHQL_URL || "https://api.playhq.com/graphql";
+// UK / Cricket Scotland games live on PlayHQ's EU server (verified Nov 2026).
+// (api.playhq.com is the Australian server; www.playhq.com blocks data-centre IPs.)
+export const PLAYHQ_GRAPHQL_URL = process.env.PLAYHQ_GRAPHQL_URL || "https://api.euprod.playhq.com/graphql";
+
+// Live ball-by-ball view used by the game-centre page (Nov 2026).
+export const PLAYHQ_LIVE_URL = process.env.PLAYHQ_LIVE_URL || "https://spectator.euprod.playhq.com/graphql";
 
 /* ② Headers — copy the non-cookie headers from the DevTools cURL here -------- */
 const PLAYHQ_HEADERS: Record<string, string> = {
@@ -39,51 +42,76 @@ const PLAYHQ_HEADERS: Record<string, string> = {
   // PlayHQ routes requests by association "tenant". Check the value in DevTools.
   tenant: process.env.PLAYHQ_TENANT || "cricket-scotland",
 };
+// The live (spectator) server uses a short tenant code header instead.
+const PLAYHQ_LIVE_HEADERS: Record<string, string> = {
+  "content-type": "application/json",
+  accept: "application/json",
+  origin: "https://www.playhq.com",
+  referer: "https://www.playhq.com/",
+  "user-agent": PLAYHQ_HEADERS["user-agent"],
+  "x-phq-tenant": process.env.PLAYHQ_TENANT_CODE || "csc",
+};
 
-/* ③ Query — rebuilt from real PlayHQ responses (Nov 2026) -------------------
- * The field selection matches PlayHQ's live game-centre data exactly. The ROOT
- * ARGUMENT NAMES (`gameID`) are a best guess: if PlayHQ answers with
- * "Unknown argument", copy the real query from DevTools → Payload tab and fix
- * the two `(gameID: $gameID)` lines and buildVariables() below.
+/* ③ Query — verified against api.euprod.playhq.com (Nov 2026) -----------------
+ * `discoverGame` is the scorecard data behind the public game-centre page.
+ * If PlayHQ changes it, copy the new query from DevTools → Payload tab.
  */
-const PERIOD_STATS = /* GraphQL */ `
-  fragment WccPlayer on PlayerStatistics {
-    id
-    name
-    periodStatistics { period { value } side type status displayOrder statistics { type { value } count } }
-  }
-  fragment WccTeamResult on GameTeamResult {
-    periods { period { value } role closureStatus statistics { type { value } count } }
-  }
-`;
 const GAME_VIEW_SPECTATOR_QUERY = /* GraphQL */ `
   query gameViewSpectator($gameID: ID!) {
     discoverGame(gameID: $gameID) {
       id
-      home { id name }
-      away { id name }
       status { value }
-    }
-    game(gameID: $gameID) {
-      id
-      status
+      home { ... on DiscoverTeam { id name } }
+      away { ... on DiscoverTeam { id name } }
+      result {
+        home { ...WccResult gameOutcomeDescription }
+        away { ...WccResult }
+      }
       statistics {
         home { coinTossWinningResult { preference } players { ...WccPlayer } }
         away { coinTossWinningResult { preference } players { ...WccPlayer } }
       }
+    }
+  }
+  fragment WccResult on GameTeamResult {
+    score
+    periods { period { value } type closureStatus statistics { count type { value } } }
+  }
+  fragment WccPlayer on DiscoverPlayerStatistics {
+    player { ... on DiscoverParticipant { profile { firstName lastName } } }
+    periodStatistics { period { value } side status displayOrder statistics { count type { value } } }
+  }
+`;
+
+const LIVE_GAME_QUERY = /* GraphQL */ `
+  query gameViewLive($id: ID!) {
+    game(id: $id) {
+      id
+      status
+      statistics {
+        home { coinTossWinningResult { preference } players { ...WccLivePlayer } }
+        away { coinTossWinningResult { preference } players { ...WccLivePlayer } }
+      }
       result {
-        home { ...WccTeamResult }
-        away { ...WccTeamResult }
+        home { periods { period { value } role closureStatus statistics { type { value } count } } }
+        away { periods { period { value } role closureStatus statistics { type { value } count } } }
         currentPeriod { value primarySide }
       }
     }
   }
-  ${PERIOD_STATS}
+  fragment WccLivePlayer on PlayerStatistics {
+    id
+    name
+    periodStatistics { period { value } side type status displayOrder statistics { type { value } count } }
+  }
 `;
 
 /* ④ Variables — must match the $variable name in the query above ------------- */
 function buildVariables(matchId: string) {
-  return { gameID: matchId };
+  return { gameID: matchId }; // scorecard (discoverGame)
+}
+function buildLiveVariables(matchId: string) {
+  return { id: matchId }; // live view (game)
 }
 
 /* ⑤ Response parsing -------------------------------------------------------- */
@@ -151,6 +179,113 @@ const fmtOvers = (n: number | undefined) => {
   return `${whole}.${Math.round((n - whole) * 10)}`;
 };
 
+/* ---- PlayHQ "discoverGame" shape (public scorecard) ---- */
+type Side = "HOME" | "AWAY";
+type DPlayer = { player?: { profile?: { firstName?: string; lastName?: string } }; periodStatistics?: PeriodStat[] };
+type DPeriod = { period?: { value?: string }; type?: string; closureStatus?: string | null; statistics?: Stat[] };
+
+function parseDiscoverGame(data: Json, matchId: string): ScoreState | null {
+  const dg = data.discoverGame;
+  if (!isObj(dg)) return null;
+  const names: Record<Side, string> = { HOME: nameOf(pick(dg, "home")) || "Home", AWAY: nameOf(pick(dg, "away")) || "Away" };
+  const other = (s: Side): Side => (s === "HOME" ? "AWAY" : "HOME");
+
+  // Every team innings that has a score.
+  const innings = (["HOME", "AWAY"] as Side[]).flatMap((side) =>
+    (arr(pick(dg, `result.${side.toLowerCase()}.periods`)) as DPeriod[])
+      .filter((p) => (p.type ?? "INNINGS") === "INNINGS" && statOf(p.statistics, "TOTAL_SCORE") !== undefined)
+      .map((p) => ({ side, p })),
+  );
+  if (!innings.length) return null;
+
+  // Current innings: the one still open; otherwise (match over) the chase; fallback fewest overs.
+  let cur = innings.length === 1 ? innings[0] : innings.find((i) => !i.p.closureStatus);
+  if (!cur || innings.filter((i) => !i.p.closureStatus).length > 1) {
+    cur = [...innings].sort((x, y) => (statOf(x.p.statistics, "TOTAL_OVERS") ?? 0) - (statOf(y.p.statistics, "TOTAL_OVERS") ?? 0))[0];
+  }
+  const side = cur.side;
+  const periodValue = cur.p.period?.value ?? "";
+  const st = cur.p.statistics;
+  const runs = statOf(st, "TOTAL_SCORE") ?? 0;
+  const wickets = statOf(st, "TOTAL_OUTS") ?? 0;
+  const overs = fmtOvers(statOf(st, "TOTAL_OVERS"));
+  const legal = ballsFromOvers(overs);
+  const overLimit = statOf(st, "REVISED_OVER_LIMIT") || statOf(st, "OVER_LIMIT") || 0;
+  const firstInnings = innings.find((i) => i !== cur && i.side !== side);
+  const target =
+    statOf(st, "REVISED_TARGET") || statOf(st, "TARGET_SCORE") ||
+    (firstInnings ? (statOf(firstInnings.p.statistics, "TOTAL_SCORE") ?? 0) + 1 : 0) || null;
+
+  const players = (s: Side) => arr(pick(dg, `statistics.${s.toLowerCase()}.players`)) as DPlayer[];
+  const pname = (p: DPlayer) => `${p.player?.profile?.firstName ?? ""} ${p.player?.profile?.lastName ?? ""}`.trim();
+  const inningsStats = (p: DPlayer) => (p.periodStatistics ?? []).find((ps) => ps.side === side && ps.period?.value === periodValue);
+
+  const batters: BatterState[] = players(side)
+    .map((p) => ({ p, ps: inningsStats(p) }))
+    .filter(({ ps }) => ps?.status === "NOT_OUT")
+    .sort((a, b) => (a.ps?.displayOrder ?? 99) - (b.ps?.displayOrder ?? 99))
+    .slice(0, 2)
+    .map(({ p, ps }) => ({
+      name: pname(p),
+      runs: statOf(ps?.statistics, "TOTAL_RUNS") ?? 0,
+      balls: statOf(ps?.statistics, "BALLS_FACED") ?? 0,
+      onStrike: false, // not in PlayHQ's data
+    }));
+
+  // Bowler mid-over = the one whose overs aren't a whole number (e.g. 3.3).
+  const bowlers = players(other(side))
+    .map((p) => ({ p, ps: inningsStats(p), o: statOf(inningsStats(p)?.statistics, "OVERS") }))
+    .filter((b) => b.o !== undefined);
+  const curB = bowlers.find((b) => Math.round(((b.o ?? 0) % 1) * 10) > 0);
+  const bowler: BowlerState = curB
+    ? {
+        name: pname(curB.p),
+        overs: fmtOvers(curB.o),
+        runs: statOf(curB.ps?.statistics, "RUNS") ?? 0,
+        wickets: statOf(curB.ps?.statistics, "WICKETS") ?? 0,
+      }
+    : { name: "", overs: "0.0", runs: 0, wickets: 0 };
+
+  const battingTeam = names[side];
+  const bowlingTeam = names[other(side)];
+  const isFinal = /FINAL|COMPLETE/i.test(str(pick(dg, "status.value")));
+  const outcome = str(pick(dg, "result.home.gameOutcomeDescription", "result.away.gameOutcomeDescription"))
+    .replace(/i18n:config\.units\.(\w+)/g, "$1");
+  let statusText = "";
+  if (isFinal && outcome) statusText = outcome;
+  else if (target) {
+    const need = target - runs;
+    const ballsLeft = overLimit ? Math.max(0, overLimit * 6 - legal) : 0;
+    statusText = need <= 0 ? `${battingTeam} won` : ballsLeft ? `Need ${need} off ${ballsLeft} balls` : `Need ${need} to win`;
+  } else {
+    for (const s of ["HOME", "AWAY"] as Side[]) {
+      const pref = str(pick(dg, `statistics.${s.toLowerCase()}.coinTossWinningResult.preference`)).toLowerCase();
+      if (pref) statusText = `${names[s]} won the toss and elected to ${pref}`;
+    }
+  }
+
+  const ballsLeft = overLimit ? overLimit * 6 - legal : 0;
+  return {
+    mode: "playhq",
+    matchId,
+    battingTeam,
+    bowlingTeam,
+    runs,
+    wickets,
+    overs,
+    target,
+    runRate: legal ? ((runs * 6) / legal).toFixed(2) : "0.00",
+    requiredRate: target && target > runs && ballsLeft > 0 ? (((target - runs) * 6) / ballsLeft).toFixed(2) : null,
+    innings: target ? 2 : 1,
+    batters,
+    bowler,
+    recentBalls: [],
+    statusText,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/* ---- PlayHQ live "game" shape (used if you swap in the live-view query) ---- */
 function parsePlayHQGame(data: Json, matchId: string): ScoreState | null {
   const g = data.game as Json | undefined;
   if (!isObj(g)) return null;
@@ -254,6 +389,7 @@ function parsePlayHQGame(data: Json, matchId: string): ScoreState | null {
 }
 
 export function parseGame(data: unknown, matchId: string): ScoreState | null {
+  if (isObj(data) && isObj(data.discoverGame) && pick(data, "discoverGame.result")) return parseDiscoverGame(data, matchId);
   if (isObj(data) && isObj(data.game)) return parsePlayHQGame(data, matchId);
   // Fallback: generic shapes. The game object: data.gameViewSpectator, or whatever the first root field is.
   const root = isObj(data) ? data : {};
@@ -335,28 +471,58 @@ export function parseGame(data: unknown, matchId: string): ScoreState | null {
 
 /* Fetch --------------------------------------------------------------------- */
 
-async function postQuery(matchId: string): Promise<Response> {
-  return fetch(PLAYHQ_GRAPHQL_URL, {
+type GqlResult = { status: number; text: string; json?: { data?: Json; errors?: { message?: string }[] } };
+
+async function gql(url: string, headers: Record<string, string>, operationName: string, query: string, variables: Record<string, string>): Promise<GqlResult> {
+  const res = await fetch(url, {
     method: "POST",
-    headers: PLAYHQ_HEADERS,
-    body: JSON.stringify({
-      operationName: "gameViewSpectator",
-      query: GAME_VIEW_SPECTATOR_QUERY,
-      variables: buildVariables(matchId),
-    }),
+    headers,
+    body: JSON.stringify({ operationName, query, variables }),
     cache: "no-store",
     signal: AbortSignal.timeout(5000),
   });
+  const text = await res.text();
+  let json: GqlResult["json"];
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* not JSON */
+  }
+  return { status: res.status, text, json };
 }
 
-/** Fetches and normalises a live score. Returns null when PlayHQ has no usable data; throws on network errors. */
+/** Fetches the live view and the scorecard in parallel and merges them. */
+export async function fetchBoth(matchId: string) {
+  const [live, card] = await Promise.allSettled([
+    gql(PLAYHQ_LIVE_URL, PLAYHQ_LIVE_HEADERS, "gameViewLive", LIVE_GAME_QUERY, buildLiveVariables(matchId)),
+    gql(PLAYHQ_GRAPHQL_URL, PLAYHQ_HEADERS, "gameViewSpectator", GAME_VIEW_SPECTATOR_QUERY, buildVariables(matchId)),
+  ]);
+  return { live, card };
+}
+
+function combine(matchId: string, live?: GqlResult, card?: GqlResult): ScoreState | null {
+  const dg = card?.json?.data?.discoverGame;
+  const g = live?.json?.data?.game;
+  const final = /FINAL|COMPLETE/i.test(str(pick(dg, "status.value")));
+  // Prefer the live view while play is on (it knows the current bowler); the scorecard once finished.
+  if (isObj(g) && !final) {
+    const s = parsePlayHQGame({ game: g, discoverGame: dg ?? {} }, matchId);
+    if (s) return s;
+  }
+  if (isObj(dg)) return parseDiscoverGame({ discoverGame: dg }, matchId);
+  return null;
+}
+
+/** Fetches and normalises a live score. Returns null when PlayHQ has no usable data; throws if both sources fail. */
 export async function fetchPlayHQScore(matchId: string): Promise<ScoreState | null> {
   if (!matchId) return null;
-  const res = await postQuery(matchId);
-  if (!res.ok) throw new Error(`PlayHQ HTTP ${res.status}`);
-  const json = (await res.json()) as { data?: unknown; errors?: { message?: string }[] };
-  if (json.errors?.length && !json.data) throw new Error(`PlayHQ: ${json.errors[0]?.message ?? "GraphQL error"}`);
-  return parseGame(json.data, matchId);
+  const { live, card } = await fetchBoth(matchId);
+  const l = live.status === "fulfilled" ? live.value : undefined;
+  const c = card.status === "fulfilled" ? card.value : undefined;
+  if (!l?.json?.data && !c?.json?.data) {
+    throw new Error(`PlayHQ unavailable (live ${l?.status ?? "error"}, scorecard ${c?.status ?? "error"})`);
+  }
+  return combine(matchId, l, c);
 }
 
 export interface PlayHQDiagnosis {
@@ -370,35 +536,32 @@ export interface PlayHQDiagnosis {
   parsed: ScoreState | null;
 }
 
+const describe = (name: string, r: PromiseSettledResult<GqlResult>) => {
+  if (r.status === "rejected") return `${name}: could not connect (${(r.reason as Error)?.message ?? "error"})`;
+  const v = r.value;
+  if (v.status === 403 && /cloudfront|request blocked/i.test(v.text)) return `${name}: blocked by PlayHQ firewall (403)`;
+  if (v.json?.errors?.length && !v.json.data) return `${name}: GraphQL error — ${v.json.errors[0]?.message ?? "unknown"}`;
+  if (v.status >= 400) return `${name}: HTTP ${v.status}`;
+  return `${name}: OK`;
+};
+
 /** Used by the admin "Test PlayHQ connection" button: never throws, reports what happened. */
 export async function diagnosePlayHQ(matchId: string): Promise<PlayHQDiagnosis> {
-  const base = { endpoint: PLAYHQ_GRAPHQL_URL, httpStatus: null, rawSnippet: "", parsed: null };
+  const base = { endpoint: `${PLAYHQ_LIVE_URL} + ${PLAYHQ_GRAPHQL_URL}`, httpStatus: null, rawSnippet: "", parsed: null };
   if (!matchId) return { ...base, ok: false, message: "No match ID saved yet." };
-  let res: Response;
-  try {
-    res = await postQuery(matchId);
-  } catch (err) {
-    return { ...base, ok: false, message: `Could not reach PlayHQ: ${(err as Error).message}` };
-  }
-  const text = await res.text().catch(() => "");
-  const out = { ...base, httpStatus: res.status, rawSnippet: text.slice(0, 2000) };
-  if (res.status === 403 && /cloudfront|request blocked/i.test(text)) {
-    return { ...out, ok: false, message: "PlayHQ's firewall blocked this server (HTTP 403). PlayHQ Auto can't work from this host — use Manual mode." };
-  }
-  if (!res.ok) return { ...out, ok: false, message: `PlayHQ answered HTTP ${res.status}. The endpoint or headers in lib/playhq.ts probably need updating.` };
-  let json: { data?: unknown; errors?: { message?: string }[] };
-  try {
-    json = JSON.parse(text);
-  } catch {
-    return { ...out, ok: false, message: "PlayHQ didn't return JSON — the endpoint URL is probably wrong." };
-  }
-  if (json.errors?.length && !json.data) {
-    return { ...out, ok: false, message: `GraphQL error: ${json.errors[0]?.message ?? "unknown"}. Paste the latest query from DevTools into lib/playhq.ts.` };
-  }
-  const parsed = parseGame(json.data, matchId);
+  const { live, card } = await fetchBoth(matchId);
+  const l = live.status === "fulfilled" ? live.value : undefined;
+  const c = card.status === "fulfilled" ? card.value : undefined;
+  const parsed = combine(matchId, l, c);
+  const detail = `${describe("Live", live)} · ${describe("Scorecard", card)}`;
+  const out = {
+    ...base,
+    httpStatus: l?.status ?? c?.status ?? null,
+    rawSnippet: `LIVE:\n${(l?.text ?? "").slice(0, 1200)}\n\nSCORECARD:\n${(c?.text ?? "").slice(0, 1200)}`,
+  };
   return parsed
-    ? { ...out, ok: true, parsed, message: `Connected. ${parsed.battingTeam} ${parsed.runs}/${parsed.wickets} (${parsed.overs} ov).` }
-    : { ...out, ok: false, message: "PlayHQ answered, but no live score was found (match not started, or field names changed — see section ⑤ of lib/playhq.ts)." };
+    ? { ...out, ok: true, parsed, message: `Connected — ${parsed.battingTeam} ${parsed.runs}/${parsed.wickets} (${parsed.overs} ov). ${detail}` }
+    : { ...out, ok: false, message: `No score found. ${detail}` };
 }
 
 export { extractMatchId } from "./match-id";

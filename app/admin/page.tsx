@@ -8,7 +8,15 @@ import type { AppState, MatchPatch, Mode, ScoringAction } from "@/lib/types";
 
 const PIN_KEY = "wcc-admin-pin";
 
-type AdminResponse = { ok: boolean; state?: AppState; storage?: "redis" | "memory"; error?: string; info?: string };
+type Diagnosis = { ok: boolean; endpoint: string; httpStatus: number | null; message: string; rawSnippet: string };
+type AdminResponse = {
+  ok: boolean;
+  state?: AppState;
+  storage?: "redis" | "memory";
+  error?: string;
+  info?: string;
+  diagnosis?: Diagnosis;
+};
 
 const store = {
   get: () => {
@@ -145,7 +153,7 @@ function Dashboard({ pin, onLogout }: { pin: string; onLogout: () => void }) {
   const [storage, setStorage] = useState<"redis" | "memory" | null>(null);
   const [toast, setToast] = useState("");
   const { score, refresh } = useScore("", 3000);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const queue = useRef<Promise<AdminResponse | undefined>>(Promise.resolve(undefined));
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const flash = useCallback((msg: string) => {
@@ -156,22 +164,30 @@ function Dashboard({ pin, onLogout }: { pin: string; onLogout: () => void }) {
 
   /** Sends admin actions strictly in order, so rapid taps are never lost or reordered. */
   const send = useCallback(
-    (body: unknown) => {
-      const run = async () => {
+    (body: unknown): Promise<AdminResponse | undefined> => {
+      const run = async (): Promise<AdminResponse | undefined> => {
         try {
           const { status, data } = await postAdmin(pin, body);
-          if (status === 401) return onLogout();
-          if (!data.ok) return flash(data.error || "Something went wrong");
+          if (status === 401) {
+            onLogout();
+            return;
+          }
+          if (!data.ok) {
+            flash(data.error || "Something went wrong");
+            return;
+          }
           if (data.state) setState(data.state);
           if (data.storage) setStorage(data.storage);
           if (data.info) flash(data.info);
           refresh();
+          return data;
         } catch {
           flash("Network error — try again");
         }
       };
-      queue.current = queue.current.then(run);
-      return queue.current;
+      const next = queue.current.then(run);
+      queue.current = next;
+      return next;
     },
     [pin, onLogout, flash, refresh],
   );
@@ -272,9 +288,18 @@ function CopyOverlayButton({ onCopied }: { onCopied: () => void }) {
 
 /* ----------------------------- PlayHQ ----------------------------- */
 
-function PlayHQPanel({ state, send }: { state: AppState; send: (b: unknown) => Promise<unknown> }) {
+function PlayHQPanel({ state, send }: { state: AppState; send: (b: unknown) => Promise<AdminResponse | undefined> }) {
   const [url, setUrl] = useState(state.matchUrl);
+  const [testing, setTesting] = useState(false);
+  const [diag, setDiag] = useState<Diagnosis | null>(null);
   const extracted = extractMatchId(url);
+  const test = async () => {
+    setTesting(true);
+    setDiag(null);
+    const res = await send({ action: "testPlayhq" });
+    setDiag(res?.diagnosis ?? null);
+    setTesting(false);
+  };
 
   return (
     <section className="space-y-3">
@@ -299,8 +324,29 @@ function PlayHQPanel({ state, send }: { state: AppState; send: (b: unknown) => P
         </button>
         <p className="mt-3 text-xs text-slate-500">
           Saved ID: <code>{state.matchId || "none"}</code>. The overlay polls PlayHQ every 5s. If PlayHQ is down
-          the last score stays up. Team names below the board fall back to the Manual settings.
+          the last score stays up.
         </p>
+        <button
+          disabled={!state.matchId || testing}
+          onClick={test}
+          className="mt-3 w-full rounded-xl bg-slate-800 py-3 font-bold disabled:opacity-40"
+        >
+          {testing ? "Testing…" : "Test PlayHQ connection"}
+        </button>
+        {diag && (
+          <div className={`mt-3 rounded-lg px-3 py-2 text-sm ${diag.ok ? "bg-emerald-900/40 text-emerald-200" : "bg-red-900/40 text-red-200"}`}>
+            <p className="font-bold">{diag.ok ? "✓ " : "✕ "}{diag.message}</p>
+            <p className="mt-1 text-xs opacity-70">
+              {diag.endpoint} · HTTP {diag.httpStatus ?? "—"}
+            </p>
+            {diag.rawSnippet && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-xs opacity-80">Raw response (for updating lib/playhq.ts)</summary>
+                <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-all text-[10px] opacity-80">{diag.rawSnippet}</pre>
+              </details>
+            )}
+          </div>
+        )}
       </Card>
     </section>
   );
@@ -308,7 +354,7 @@ function PlayHQPanel({ state, send }: { state: AppState; send: (b: unknown) => P
 
 /* ------------------------------ Demo ------------------------------ */
 
-function DemoPanel({ send }: { send: (b: unknown) => Promise<unknown> }) {
+function DemoPanel({ send }: { send: (b: unknown) => Promise<AdminResponse | undefined> }) {
   return (
     <Card title="Demo mode">
       <p className="text-sm text-slate-300">
@@ -333,7 +379,7 @@ function ManualPanel({
 }: {
   state: AppState;
   score: (op: ScoringAction) => Promise<unknown>;
-  send: (b: unknown) => Promise<unknown>;
+  send: (b: unknown) => Promise<AdminResponse | undefined>;
 }) {
   const m = state.match;
   const [pending, setPending] = useState<Pending>(null);

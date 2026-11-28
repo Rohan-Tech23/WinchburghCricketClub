@@ -49,6 +49,12 @@ Optional env vars (see `.env.example`): `PLAYHQ_GRAPHQL_URL`, `PLAYHQ_TENANT`.
 
 PlayHQ doesn't publish this API, so it can change without notice. **All PlayHQ-specific code is in `lib/playhq.ts`**, with numbered sections ① to ⑤.
 
+Match links look like
+`https://www.playhq.com/uk/cricket-scotland/org/east-of-scotland-cricket-association/.../game-centre/a7a15c0c`.
+Paste the whole link into the admin panel; the ID (`a7a15c0c`) is extracted automatically.
+
+What's known (Nov 2026): `https://api.playhq.com/graphql` answers requests from cloud servers such as Vercel, and is the default endpoint. `www.playhq.com` blocks data-centre IPs, and `spectator.playhq.com` doesn't exist. The query and field names are still a best guess, so do the steps below once during a live match. Afterwards, **Admin → PlayHQ Auto → Test PlayHQ connection** shows whether the deployed app gets a score, and the raw response if not.
+
 1. During a live match, open the game centre page on playhq.com in **Chrome**.
 2. Open **DevTools** (⌥⌘I / F12) → **Network** tab → type `graphql` in the filter box. Reload if nothing shows.
 3. Click requests until you find the one whose **Response** has the live score (runs, wickets, batters). Its payload `operationName` is usually `gameViewSpectator`.
@@ -58,7 +64,7 @@ PlayHQ doesn't publish this API, so it can change without notice. **All PlayHQ-s
    - The `-H` headers such as `tenant`, `origin` and any API key header → **②** `PLAYHQ_HEADERS`. Don't copy cookies.
    - The `"query"` string from `--data-raw` → **③** `GAME_VIEW_SPECTATOR_QUERY`. Unescape `\n` and `\"`.
    - The variable name from `"variables"` (e.g. `gameID`) → **④** `buildVariables()`
-6. If the response field names differ, add them to the path lists in **⑤** `parseGame()`. Each `pick(obj, "a", "b.c")` call tries several names, so usually you only add one alias.
+6. Copy one full response from the **Response** tab too. If its field names differ, add them to the path lists in **⑤** `parseGame()`. Each `pick(obj, "a", "b.c")` call tries several names, so usually you only add one alias.
 7. Test with `curl "http://localhost:3000/api/score?matchId=<paste the match URL>"`, then commit and push. Vercel redeploys automatically.
 
 ## Project layout

@@ -25,7 +25,9 @@
 import type { BatterState, BowlerState, ScoreState } from "./types";
 
 /* ① Endpoint ---------------------------------------------------------------- */
-export const PLAYHQ_GRAPHQL_URL = process.env.PLAYHQ_GRAPHQL_URL || "https://spectator.playhq.com/graphql";
+// api.playhq.com/graphql is reachable from cloud servers (verified Nov 2026).
+// spectator.playhq.com returns 404, and www.playhq.com blocks data-centre IPs.
+export const PLAYHQ_GRAPHQL_URL = process.env.PLAYHQ_GRAPHQL_URL || "https://api.playhq.com/graphql";
 
 /* ② Headers — copy the non-cookie headers from the DevTools cURL here -------- */
 const PLAYHQ_HEADERS: Record<string, string> = {
@@ -34,8 +36,8 @@ const PLAYHQ_HEADERS: Record<string, string> = {
   origin: "https://www.playhq.com",
   referer: "https://www.playhq.com/",
   "user-agent": "Mozilla/5.0 (compatible; WCC-Scoreboard/1.0)",
-  // PlayHQ routes requests by association "tenant" (e.g. cricket-scotland). Paste it from DevTools.
-  ...(process.env.PLAYHQ_TENANT ? { tenant: process.env.PLAYHQ_TENANT } : {}),
+  // PlayHQ routes requests by association "tenant". Check the value in DevTools.
+  tenant: process.env.PLAYHQ_TENANT || "cricket-scotland",
 };
 
 /* ③ Query — paste the updated `gameViewSpectator` query here ----------------- */
@@ -201,10 +203,8 @@ function parseGame(data: unknown, matchId: string): ScoreState | null {
 
 /* Fetch --------------------------------------------------------------------- */
 
-/** Fetches and normalises a live score. Returns null when PlayHQ has no usable data; throws on network errors. */
-export async function fetchPlayHQScore(matchId: string): Promise<ScoreState | null> {
-  if (!matchId) return null;
-  const res = await fetch(PLAYHQ_GRAPHQL_URL, {
+async function postQuery(matchId: string): Promise<Response> {
+  return fetch(PLAYHQ_GRAPHQL_URL, {
     method: "POST",
     headers: PLAYHQ_HEADERS,
     body: JSON.stringify({
@@ -215,10 +215,58 @@ export async function fetchPlayHQScore(matchId: string): Promise<ScoreState | nu
     cache: "no-store",
     signal: AbortSignal.timeout(5000),
   });
+}
+
+/** Fetches and normalises a live score. Returns null when PlayHQ has no usable data; throws on network errors. */
+export async function fetchPlayHQScore(matchId: string): Promise<ScoreState | null> {
+  if (!matchId) return null;
+  const res = await postQuery(matchId);
   if (!res.ok) throw new Error(`PlayHQ HTTP ${res.status}`);
   const json = (await res.json()) as { data?: unknown; errors?: { message?: string }[] };
   if (json.errors?.length && !json.data) throw new Error(`PlayHQ: ${json.errors[0]?.message ?? "GraphQL error"}`);
   return parseGame(json.data, matchId);
+}
+
+export interface PlayHQDiagnosis {
+  ok: boolean;
+  endpoint: string;
+  httpStatus: number | null;
+  /** Plain-English explanation for the admin panel. */
+  message: string;
+  /** First part of PlayHQ's raw response, to help update the query/parser. */
+  rawSnippet: string;
+  parsed: ScoreState | null;
+}
+
+/** Used by the admin "Test PlayHQ connection" button: never throws, reports what happened. */
+export async function diagnosePlayHQ(matchId: string): Promise<PlayHQDiagnosis> {
+  const base = { endpoint: PLAYHQ_GRAPHQL_URL, httpStatus: null, rawSnippet: "", parsed: null };
+  if (!matchId) return { ...base, ok: false, message: "No match ID saved yet." };
+  let res: Response;
+  try {
+    res = await postQuery(matchId);
+  } catch (err) {
+    return { ...base, ok: false, message: `Could not reach PlayHQ: ${(err as Error).message}` };
+  }
+  const text = await res.text().catch(() => "");
+  const out = { ...base, httpStatus: res.status, rawSnippet: text.slice(0, 2000) };
+  if (res.status === 403 && /cloudfront|request blocked/i.test(text)) {
+    return { ...out, ok: false, message: "PlayHQ's firewall blocked this server (HTTP 403). PlayHQ Auto can't work from this host — use Manual mode." };
+  }
+  if (!res.ok) return { ...out, ok: false, message: `PlayHQ answered HTTP ${res.status}. The endpoint or headers in lib/playhq.ts probably need updating.` };
+  let json: { data?: unknown; errors?: { message?: string }[] };
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return { ...out, ok: false, message: "PlayHQ didn't return JSON — the endpoint URL is probably wrong." };
+  }
+  if (json.errors?.length && !json.data) {
+    return { ...out, ok: false, message: `GraphQL error: ${json.errors[0]?.message ?? "unknown"}. Paste the latest query from DevTools into lib/playhq.ts.` };
+  }
+  const parsed = parseGame(json.data, matchId);
+  return parsed
+    ? { ...out, ok: true, parsed, message: `Connected. ${parsed.battingTeam} ${parsed.runs}/${parsed.wickets} (${parsed.overs} ov).` }
+    : { ...out, ok: false, message: "PlayHQ answered, but no live score was found (match not started, or field names changed — see section ⑤ of lib/playhq.ts)." };
 }
 
 export { extractMatchId } from "./match-id";

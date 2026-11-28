@@ -3,6 +3,7 @@ import { checkPin, adminPin } from "@/lib/auth";
 import { loadState, saveState, storageKind } from "@/lib/store";
 import { applyAction } from "@/lib/engine";
 import { extractMatchId } from "@/lib/match-id";
+import { diagnosePlayHQ } from "@/lib/playhq";
 import type { AppState, ScoringAction } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,8 @@ type Body =
   | { action: "setMatch"; matchUrl: string }
   | { action: "score"; op: ScoringAction }
   | { action: "undo" }
-  | { action: "restartDemo" };
+  | { action: "restartDemo" }
+  | { action: "testPlayhq" };
 
 const json = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -81,6 +83,9 @@ export async function POST(req: NextRequest) {
       const match = undo.pop()!;
       return json(view(await saveState({ ...state, match, undo })));
     }
+
+    case "testPlayhq":
+      return json({ ...view(state), diagnosis: await diagnosePlayHQ(state.matchId) });
 
     case "restartDemo":
       return json(view(await saveState({ ...state, mode: "demo", demoStartedAt: Date.now() })));

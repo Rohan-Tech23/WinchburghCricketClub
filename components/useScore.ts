@@ -1,0 +1,51 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ScoreState } from "@/lib/types";
+
+/**
+ * Polls /api/score. Only updates state when the payload actually changes
+ * (ignoring updatedAt) so React doesn't re-render needlessly. Errors are swallowed:
+ * the last good score stays on screen.
+ */
+export function useScore(query = "", intervalMs = 5000) {
+  const [score, setScore] = useState<ScoreState | null>(null);
+  const sigRef = useRef("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inflight = useRef<AbortController | null>(null);
+
+  const load = useCallback(async () => {
+    inflight.current?.abort();
+    const ctrl = new AbortController();
+    inflight.current = ctrl;
+    try {
+      const res = await fetch(`/api/score${query ? `?${query}` : ""}`, { cache: "no-store", signal: ctrl.signal });
+      if (!res.ok) return;
+      const data = (await res.json()) as ScoreState;
+      if (typeof data?.runs !== "number") return;
+      const sig = JSON.stringify({ ...data, updatedAt: "" });
+      if (sig !== sigRef.current) {
+        sigRef.current = sig;
+        setScore(data);
+      }
+    } catch {
+      // network blip / aborted — keep showing the last score
+    }
+  }, [query]);
+
+  useEffect(() => {
+    let stopped = false;
+    const tick = async () => {
+      await load();
+      if (!stopped) timer.current = setTimeout(tick, intervalMs);
+    };
+    tick();
+    return () => {
+      stopped = true;
+      if (timer.current) clearTimeout(timer.current);
+      inflight.current?.abort();
+    };
+  }, [load, intervalMs]);
+
+  return { score, refresh: load };
+}

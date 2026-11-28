@@ -1,0 +1,303 @@
+@import "tailwindcss";
+
+:root {
+  --wcc-navy: #0a1430;
+  --wcc-navy-2: #13224d;
+  --wcc-gold: #f5c242;
+  --wcc-ink: #ffffff;
+  --wcc-muted: #a9b4d0;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+/* ===================== Broadcast scoreboard ===================== */
+/* All sizes use container-query units (cqw) so the bar scales with the widget/preview width. */
+
+.sb-root {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Inter", "SF Pro Display", -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--wcc-ink);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sb-wrap {
+  position: absolute;
+  left: 3cqw;
+  right: 3cqw;
+  bottom: 2.6cqw;
+  opacity: 0;
+  transform: translateY(1cqw);
+  transition: opacity 500ms ease, transform 500ms ease;
+}
+.sb-wrap.is-ready {
+  opacity: 1;
+  transform: none;
+}
+
+.sb-tabs {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 2.3cqw;
+  padding: 0 0 0 10.5cqw;
+}
+.sb-status {
+  max-width: 60cqw;
+  height: 2.1cqw;
+  line-height: 2.1cqw;
+  padding: 0 1.2cqw;
+  border-radius: 0.6cqw 0.6cqw 0 0;
+  background: var(--wcc-gold);
+  color: var(--wcc-navy);
+  font-size: 1.05cqw;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 300ms ease;
+}
+.sb-status.is-empty {
+  opacity: 0;
+}
+
+.sb-flash {
+  height: 2.1cqw;
+  line-height: 2.1cqw;
+  padding: 0 1.4cqw;
+  margin-right: 2cqw;
+  border-radius: 0.6cqw 0.6cqw 0 0;
+  font-size: 1.25cqw;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  opacity: 0;
+  transform: translateY(0.6cqw);
+  transition: opacity 250ms ease, transform 250ms ease;
+}
+.sb-flash.is-on {
+  opacity: 1;
+  transform: none;
+}
+.sb-flash.k-4 { background: #2563eb; }
+.sb-flash.k-6 { background: linear-gradient(90deg, #f5c242, #22c55e); color: var(--wcc-navy); }
+.sb-flash.k-W { background: #dc2626; }
+
+.sb-bar {
+  display: flex;
+  align-items: stretch;
+  height: 7.4cqw;
+  border-radius: 0.9cqw;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(22, 36, 78, 0.96), rgba(8, 14, 34, 0.96));
+  box-shadow: 0 0.6cqw 2cqw rgba(0, 0, 0, 0.45), inset 0 0.08cqw 0 rgba(255, 255, 255, 0.12);
+}
+
+.sb-badge {
+  flex: 0 0 10cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2cqw;
+  background: linear-gradient(160deg, #f8d264, #d99a12);
+  color: var(--wcc-navy);
+  position: relative;
+}
+.sb-badge-top {
+  font-size: 0.95cqw;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+.sb-badge-cc {
+  font-size: 2.3cqw;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+.sb-live {
+  position: absolute;
+  top: 0.55cqw;
+  right: 0.55cqw;
+  width: 0.55cqw;
+  height: 0.55cqw;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 0.12cqw rgba(10, 20, 48, 0.35);
+}
+.sb-live.is-stale {
+  background: #b45309;
+}
+
+.sb-score {
+  flex: 0 0 25cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 1.4cqw;
+  border-right: 0.08cqw solid rgba(255, 255, 255, 0.12);
+  min-width: 0;
+}
+.sb-team {
+  font-size: 1.15cqw;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--wcc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-runs {
+  display: flex;
+  align-items: baseline;
+  gap: 1cqw;
+  line-height: 1;
+  margin: 0.25cqw 0;
+}
+.sb-runs-big {
+  font-size: 3.5cqw;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.sb-runs-big .sb-slash {
+  color: var(--wcc-gold);
+  margin: 0 0.1cqw;
+}
+.sb-overs {
+  font-size: 1.25cqw;
+  font-weight: 700;
+  color: var(--wcc-muted);
+}
+.sb-overs b {
+  color: var(--wcc-ink);
+}
+.sb-meta {
+  font-size: 0.95cqw;
+  font-weight: 700;
+  color: var(--wcc-muted);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-meta b {
+  color: var(--wcc-ink);
+}
+.sb-meta .sb-need {
+  color: var(--wcc-gold);
+}
+
+.sb-batters {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.45cqw;
+  padding: 0 1.6cqw;
+  border-right: 0.08cqw solid rgba(255, 255, 255, 0.12);
+}
+.sb-batter {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8cqw;
+  font-size: 1.55cqw;
+  font-weight: 700;
+  color: var(--wcc-muted);
+  white-space: nowrap;
+}
+.sb-batter.on-strike {
+  color: var(--wcc-ink);
+}
+.sb-batter-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-star {
+  display: inline-block;
+  width: 1.1cqw;
+  color: var(--wcc-gold);
+}
+.sb-batter-runs {
+  font-weight: 900;
+  font-size: 1.7cqw;
+  min-width: 3cqw;
+  text-align: right;
+}
+.sb-batter-balls {
+  font-size: 1.15cqw;
+  min-width: 3cqw;
+  color: var(--wcc-muted);
+}
+
+.sb-bowl {
+  flex: 0 0 26cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.6cqw;
+  padding: 0 1.4cqw;
+}
+.sb-bowler {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8cqw;
+  font-size: 1.35cqw;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sb-bowler-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-bowler-fig {
+  font-weight: 900;
+}
+.sb-bowler-fig small {
+  font-size: 0.8cqw;
+  color: var(--wcc-muted);
+  font-weight: 700;
+  margin-right: 0.4cqw;
+  letter-spacing: 0.06em;
+}
+.sb-balls {
+  display: flex;
+  gap: 0.55cqw;
+}
+.sb-ball {
+  flex: 0 0 auto;
+  width: 2.6cqw;
+  height: 2.6cqw;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1cqw;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--wcc-navy);
+  transition: background-color 300ms ease, color 300ms ease;
+}
+.sb-ball.k-empty { background: rgba(255, 255, 255, 0.08); }
+.sb-ball.k-dot { background: #6b7280; color: #f3f4f6; }
+.sb-ball.k-4 { background: #2563eb; color: #fff; }
+.sb-ball.k-6 { background: linear-gradient(135deg, #f5c242, #22c55e); color: var(--wcc-navy); }
+.sb-ball.k-W { background: #dc2626; color: #fff; }
+.sb-ball.k-extra { background: #7c3aed; color: #fff; font-size: 0.85cqw; }

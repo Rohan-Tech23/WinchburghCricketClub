@@ -22,7 +22,7 @@ const FLASH: Record<string, string> = { "4": "FOUR", "6": "SIX", W: "WICKET" };
  * TV-style lower-third bar. Fills its parent (which should be positioned);
  * sizing is relative to the parent's width via container query units.
  */
-export default function Scoreboard({ score }: { score: ScoreState | null }) {
+export default function Scoreboard({ score, fit = false }: { score: ScoreState | null; fit?: boolean }) {
   const [flash, setFlash] = useState<string | null>(null);
   const lastBallKey = useRef<string | null>(null);
 
@@ -50,7 +50,7 @@ export default function Scoreboard({ score }: { score: ScoreState | null }) {
   const need = s && s.target ? s.target - s.runs : null;
 
   return (
-    <div className="sb-root" aria-hidden>
+    <div className={`sb-root ${fit ? "sb-fit" : ""}`} aria-hidden>
       <div className={`sb-wrap ${s ? "is-ready" : ""}`}>
         <div className="sb-tabs">
           <div className={`sb-status ${s?.statusText ? "" : "is-empty"}`}>{s?.statusText || " "}</div>

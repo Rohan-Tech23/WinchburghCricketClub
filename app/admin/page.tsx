@@ -270,7 +270,8 @@ function Dashboard({ pin, onLogout }: { pin: string; onLogout: () => void }) {
 
 function CopyOverlayButton({ onCopied }: { onCopied: () => void }) {
   const copy = async () => {
-    const url = `${window.location.origin}/overlay`;
+    // Strip mode: the bar fills PRISM's web widget box — resize the box into a wide strip.
+    const url = `${window.location.origin}/overlay?fit=1`;
     try {
       await navigator.clipboard.writeText(url);
     } catch {

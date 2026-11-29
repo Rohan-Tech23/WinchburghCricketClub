@@ -7,10 +7,10 @@ import { useScore } from "@/components/useScore";
 /**
  * Transparent broadcast overlay. Add this URL as a Web Page Widget in PRISM.
  * Optional query params: ?matchId=... or ?mode=demo (passed to /api/score),
- * and ?debug=1 to outline the widget and show connection status.
+ * ?fit=1 for strip mode (bar fills the whole widget box), and ?debug=1 to outline the widget and show connection status.
  */
 export default function OverlayPage() {
-  const [opts, setOpts] = useState<{ query: string; debug: boolean } | null>(null);
+  const [opts, setOpts] = useState<{ query: string; debug: boolean; fit: boolean } | null>(null);
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
@@ -19,17 +19,17 @@ export default function OverlayPage() {
       const v = p.get(k);
       if (v) q.set(k, v);
     }
-    setOpts({ query: q.toString(), debug: p.has("debug") });
+    setOpts({ query: q.toString(), debug: p.has("debug"), fit: p.has("fit") });
   }, []);
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "transparent" }}>
-      {opts && <Poller query={opts.query} debug={opts.debug} />}
+      {opts && <Poller query={opts.query} debug={opts.debug} fit={opts.fit} />}
     </div>
   );
 }
 
-function Poller({ query, debug }: { query: string; debug: boolean }) {
+function Poller({ query, debug, fit }: { query: string; debug: boolean; fit: boolean }) {
   const { score, status } = useScore(query, 5000);
   const [size, setSize] = useState("");
 
@@ -43,7 +43,7 @@ function Poller({ query, debug }: { query: string; debug: boolean }) {
 
   return (
     <>
-      <Scoreboard score={score} />
+      <Scoreboard score={score} fit={fit} />
       {debug && (
         <div
           style={{
@@ -51,7 +51,7 @@ function Poller({ query, debug }: { query: string; debug: boolean }) {
             inset: 0,
             border: "4px solid red",
             pointerEvents: "none",
-            font: "bold 16px/1.4 -apple-system, sans-serif",
+            font: `bold ${fit ? 10 : 16}px/1.4 -apple-system, sans-serif`,
             color: "#fff",
           }}
         >

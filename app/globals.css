@@ -41,6 +41,22 @@ body {
   }
 }
 
+/* Strip mode (?fit=1): the bar fills the whole widget box, so PRISM's resizable
+   box can be dragged into a wide strip. Height of tabs + bar ≈ 9.7 units. */
+.sb-root.sb-fit {
+  --u: min(1vw, calc(100vh / 9.8));
+}
+.sb-fit .sb-wrap {
+  left: 50%;
+  right: auto;
+  bottom: 0;
+  width: calc(var(--u) * 100);
+  transform: translateX(-50%);
+}
+.sb-fit .sb-bar {
+  box-shadow: none;
+}
+
 .sb-wrap {
   position: absolute;
   left: calc(var(--u) * 3);

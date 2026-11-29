@@ -18,7 +18,10 @@ body {
 /* ===================== Broadcast scoreboard ===================== */
 /* All sizes use container-query units (cqw) so the bar scales with the widget/preview width. */
 
+/* --u = 1% of the scoreboard width. Container units where supported (admin preview
+   scales correctly); plain viewport units as a fallback for older embedded web views. */
 .sb-root {
+  --u: 1vw;
   container-type: inline-size;
   position: relative;
   width: 100%;
@@ -32,36 +35,35 @@ body {
   user-select: none;
 }
 
+@supports (width: 1cqw) {
+  .sb-root {
+    --u: 1cqw;
+  }
+}
+
 .sb-wrap {
   position: absolute;
-  left: 3cqw;
-  right: 3cqw;
-  bottom: 2.6cqw;
-  opacity: 0;
-  transform: translateY(1cqw);
-  transition: opacity 500ms ease, transform 500ms ease;
-}
-.sb-wrap.is-ready {
-  opacity: 1;
-  transform: none;
+  left: calc(var(--u) * 3);
+  right: calc(var(--u) * 3);
+  bottom: calc(var(--u) * 2.6);
 }
 
 .sb-tabs {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  height: 2.3cqw;
-  padding: 0 0 0 10.5cqw;
+  height: calc(var(--u) * 2.3);
+  padding: 0 0 0 calc(var(--u) * 10.5);
 }
 .sb-status {
-  max-width: 60cqw;
-  height: 2.1cqw;
-  line-height: 2.1cqw;
-  padding: 0 1.2cqw;
-  border-radius: 0.6cqw 0.6cqw 0 0;
+  max-width: calc(var(--u) * 60);
+  height: calc(var(--u) * 2.1);
+  line-height: calc(var(--u) * 2.1);
+  padding: 0 calc(var(--u) * 1.2);
+  border-radius: calc(var(--u) * 0.6) calc(var(--u) * 0.6) 0 0;
   background: var(--wcc-gold);
   color: var(--wcc-navy);
-  font-size: 1.05cqw;
+  font-size: calc(var(--u) * 1.05);
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -75,16 +77,16 @@ body {
 }
 
 .sb-flash {
-  height: 2.1cqw;
-  line-height: 2.1cqw;
-  padding: 0 1.4cqw;
-  margin-right: 2cqw;
-  border-radius: 0.6cqw 0.6cqw 0 0;
-  font-size: 1.25cqw;
+  height: calc(var(--u) * 2.1);
+  line-height: calc(var(--u) * 2.1);
+  padding: 0 calc(var(--u) * 1.4);
+  margin-right: calc(var(--u) * 2);
+  border-radius: calc(var(--u) * 0.6) calc(var(--u) * 0.6) 0 0;
+  font-size: calc(var(--u) * 1.25);
   font-weight: 900;
   letter-spacing: 0.12em;
   opacity: 0;
-  transform: translateY(0.6cqw);
+  transform: translateY(calc(var(--u) * 0.6));
   transition: opacity 250ms ease, transform 250ms ease;
 }
 .sb-flash.is-on {
@@ -98,55 +100,55 @@ body {
 .sb-bar {
   display: flex;
   align-items: stretch;
-  height: 7.4cqw;
-  border-radius: 0.9cqw;
+  height: calc(var(--u) * 7.4);
+  border-radius: calc(var(--u) * 0.9);
   overflow: hidden;
   background: linear-gradient(180deg, rgba(22, 36, 78, 0.96), rgba(8, 14, 34, 0.96));
-  box-shadow: 0 0.6cqw 2cqw rgba(0, 0, 0, 0.45), inset 0 0.08cqw 0 rgba(255, 255, 255, 0.12);
+  box-shadow: 0 calc(var(--u) * 0.6) calc(var(--u) * 2) rgba(0, 0, 0, 0.45), inset 0 calc(var(--u) * 0.08) 0 rgba(255, 255, 255, 0.12);
 }
 
 .sb-badge {
-  flex: 0 0 10cqw;
+  flex: 0 0 calc(var(--u) * 10);
   display: flex;
   align-items: center;
   justify-content: center;
   background: linear-gradient(160deg, #d3e4f3, var(--wcc-sky) 55%, #93b4d4);
-  border-right: 0.3cqw solid var(--wcc-gold);
+  border-right: calc(var(--u) * 0.3) solid var(--wcc-gold);
   position: relative;
 }
 .sb-logo {
-  width: 6.6cqw;
-  height: 6.6cqw;
+  width: calc(var(--u) * 6.6);
+  height: calc(var(--u) * 6.6);
   border-radius: 50%;
   display: block;
   background: #fff;
-  box-shadow: 0 0 0 0.18cqw var(--wcc-gold), 0 0.3cqw 0.8cqw rgba(10, 20, 48, 0.35);
+  box-shadow: 0 0 0 calc(var(--u) * 0.18) var(--wcc-gold), 0 calc(var(--u) * 0.3) calc(var(--u) * 0.8) rgba(10, 20, 48, 0.35);
 }
 .sb-live {
   position: absolute;
-  top: 0.55cqw;
-  right: 0.55cqw;
-  width: 0.55cqw;
-  height: 0.55cqw;
+  top: calc(var(--u) * 0.55);
+  right: calc(var(--u) * 0.55);
+  width: calc(var(--u) * 0.55);
+  height: calc(var(--u) * 0.55);
   border-radius: 50%;
   background: #16a34a;
-  box-shadow: 0 0 0 0.12cqw rgba(10, 20, 48, 0.35);
+  box-shadow: 0 0 0 calc(var(--u) * 0.12) rgba(10, 20, 48, 0.35);
 }
 .sb-live.is-stale {
   background: #b45309;
 }
 
 .sb-score {
-  flex: 0 0 25cqw;
+  flex: 0 0 calc(var(--u) * 25);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 0 1.4cqw;
-  border-right: 0.08cqw solid rgba(255, 255, 255, 0.12);
+  padding: 0 calc(var(--u) * 1.4);
+  border-right: calc(var(--u) * 0.08) solid rgba(255, 255, 255, 0.12);
   min-width: 0;
 }
 .sb-team {
-  font-size: 1.15cqw;
+  font-size: calc(var(--u) * 1.15);
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -158,21 +160,21 @@ body {
 .sb-runs {
   display: flex;
   align-items: baseline;
-  gap: 1cqw;
+  gap: calc(var(--u) * 1);
   line-height: 1;
-  margin: 0.25cqw 0;
+  margin: calc(var(--u) * 0.25) 0;
 }
 .sb-runs-big {
-  font-size: 3.5cqw;
+  font-size: calc(var(--u) * 3.5);
   font-weight: 900;
   letter-spacing: -0.02em;
 }
 .sb-runs-big .sb-slash {
   color: var(--wcc-gold);
-  margin: 0 0.1cqw;
+  margin: 0 calc(var(--u) * 0.1);
 }
 .sb-overs {
-  font-size: 1.25cqw;
+  font-size: calc(var(--u) * 1.25);
   font-weight: 700;
   color: var(--wcc-muted);
 }
@@ -180,7 +182,7 @@ body {
   color: var(--wcc-ink);
 }
 .sb-meta {
-  font-size: 0.95cqw;
+  font-size: calc(var(--u) * 0.95);
   font-weight: 700;
   color: var(--wcc-muted);
   letter-spacing: 0.04em;
@@ -201,15 +203,15 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.45cqw;
-  padding: 0 1.6cqw;
-  border-right: 0.08cqw solid rgba(255, 255, 255, 0.12);
+  gap: calc(var(--u) * 0.45);
+  padding: 0 calc(var(--u) * 1.6);
+  border-right: calc(var(--u) * 0.08) solid rgba(255, 255, 255, 0.12);
 }
 .sb-batter {
   display: flex;
   align-items: baseline;
-  gap: 0.8cqw;
-  font-size: 1.55cqw;
+  gap: calc(var(--u) * 0.8);
+  font-size: calc(var(--u) * 1.55);
   font-weight: 700;
   color: var(--wcc-muted);
   white-space: nowrap;
@@ -225,34 +227,34 @@ body {
 }
 .sb-star {
   display: inline-block;
-  width: 1.1cqw;
+  width: calc(var(--u) * 1.1);
   color: var(--wcc-gold);
 }
 .sb-batter-runs {
   font-weight: 900;
-  font-size: 1.7cqw;
-  min-width: 3cqw;
+  font-size: calc(var(--u) * 1.7);
+  min-width: calc(var(--u) * 3);
   text-align: right;
 }
 .sb-batter-balls {
-  font-size: 1.15cqw;
-  min-width: 3cqw;
+  font-size: calc(var(--u) * 1.15);
+  min-width: calc(var(--u) * 3);
   color: var(--wcc-muted);
 }
 
 .sb-bowl {
-  flex: 0 0 26cqw;
+  flex: 0 0 calc(var(--u) * 26);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.6cqw;
-  padding: 0 1.4cqw;
+  gap: calc(var(--u) * 0.6);
+  padding: 0 calc(var(--u) * 1.4);
 }
 .sb-bowler {
   display: flex;
   align-items: baseline;
-  gap: 0.8cqw;
-  font-size: 1.35cqw;
+  gap: calc(var(--u) * 0.8);
+  font-size: calc(var(--u) * 1.35);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -266,25 +268,25 @@ body {
   font-weight: 900;
 }
 .sb-bowler-fig small {
-  font-size: 0.8cqw;
+  font-size: calc(var(--u) * 0.8);
   color: var(--wcc-muted);
   font-weight: 700;
-  margin-right: 0.4cqw;
+  margin-right: calc(var(--u) * 0.4);
   letter-spacing: 0.06em;
 }
 .sb-balls {
   display: flex;
-  gap: 0.55cqw;
+  gap: calc(var(--u) * 0.55);
 }
 .sb-ball {
   flex: 0 0 auto;
-  width: 2.6cqw;
-  height: 2.6cqw;
+  width: calc(var(--u) * 2.6);
+  height: calc(var(--u) * 2.6);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1cqw;
+  font-size: calc(var(--u) * 1);
   font-weight: 900;
   letter-spacing: -0.02em;
   background: rgba(255, 255, 255, 0.92);
@@ -296,4 +298,4 @@ body {
 .sb-ball.k-4 { background: #2563eb; color: #fff; }
 .sb-ball.k-6 { background: linear-gradient(135deg, #f5c242, #22c55e); color: var(--wcc-navy); }
 .sb-ball.k-W { background: #dc2626; color: #fff; }
-.sb-ball.k-extra { background: #7c3aed; color: #fff; font-size: 0.85cqw; }
+.sb-ball.k-extra { background: #7c3aed; color: #fff; font-size: calc(var(--u) * 0.85); }
